@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f766e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Lab Manager</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+  <!-- LOGIN -->
+  <section id="loginView" class="center-screen" hidden>
+    <form id="loginForm" class="card auth-card">
+      <div class="brand"><span class="logo">⚗</span><h1 id="appTitle">Lab Manager</h1></div>
+      <p class="muted">Staff login</p>
+      <label>Phone number<input name="phone" type="tel" inputmode="tel" autocomplete="username" required></label>
+      <label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" required></label>
+      <button class="btn primary block" type="submit">Log in</button>
+      <p id="loginMsg" class="msg"></p>
+    </form>
+  </section>
+
+  <!-- FORCED PIN CHANGE -->
+  <section id="pinView" class="center-screen" hidden>
+    <form id="pinForm" class="card auth-card">
+      <h2>Set your own PIN</h2>
+      <p class="muted">For security, change the PIN you were given.</p>
+      <label>Current PIN<input name="oldPin" type="password" inputmode="numeric" required></label>
+      <label>New PIN (digits)<input name="newPin" type="password" inputmode="numeric" required></label>
+      <label>Repeat new PIN<input name="newPin2" type="password" inputmode="numeric" required></label>
+      <button class="btn primary block" type="submit">Save PIN</button>
+      <p id="pinMsg" class="msg"></p>
+    </form>
+  </section>
+
+  <!-- MAIN APP -->
+  <section id="appView" hidden>
+    <header class="topbar">
+      <div class="brand small"><span class="logo">⚗</span><strong id="topTitle">Lab Manager</strong></div>
+      <div class="who"><span id="whoName"></span><span id="whoRole" class="chip"></span></div>
+    </header>
+    <nav id="tabs" class="tabs"></nav>
+    <main id="content" class="content"></main>
+  </section>
+
+  <!-- MODAL -->
+  <div id="modal" class="modal" hidden>
+    <form id="modalForm" class="card modal-card">
+      <div class="modal-head"><h3 id="modalTitle"></h3><button type="button" class="icon-btn" data-close>✕</button></div>
+      <div id="modalBody"></div>
+      <p id="modalMsg" class="msg"></p>
+      <div class="modal-foot">
+        <button type="button" class="btn" data-close>Cancel</button>
+        <button type="submit" class="btn primary" id="modalSave">Save</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
