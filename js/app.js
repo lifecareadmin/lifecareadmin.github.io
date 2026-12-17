@@ -73,7 +73,8 @@ function startApp() {
   const tabs = [['my', 'My Attendance']];
   if (can('attendance_view')) tabs.push(['report', 'Attendance']);
   if (can('staff_manage')) tabs.push(['staff', 'Staff']);
-  if (isSuper()) tabs.push(['labs', 'Labs'], ['admins', 'Admins']);
+  if (can('lab_manage')) tabs.push(['labs', 'Labs']);
+  if (isSuper()) tabs.push(['admins', 'Admins']);
   tabs.push(['account', 'Account']);
   if (!tabs.some(t => t[0] === S.tab)) S.tab = 'my';
   $('#tabs').innerHTML = tabs.map(([k, v]) => `<button data-tab="${k}" class="${k === S.tab ? 'active' : ''}">${v}</button>`).join('');
@@ -226,7 +227,7 @@ function bindRowButtons(list, form, tab) {
   }));
 }
 
-/* ================= LABS (Super Admin) ================= */
+/* ================= LABS (Super Admin, or Lab Admin with lab_manage) ================= */
 async function renderLabs() {
   S.labs = await api('lab.list');
   $('#content').innerHTML = `
@@ -251,7 +252,11 @@ async function renderLabs() {
       <label>Shift end<input name="EndTime" type="time" value="${esc(l?.EndTime)}"></label>
       <label>Late after (grace min)<input name="GraceMinutes" type="number" min="0" value="${esc(l?.GraceMinutes || 10)}"></label></div>
       <label>Status<select name="Status"><option>ACTIVE</option><option ${l?.Status === 'INACTIVE' ? 'selected' : ''}>INACTIVE</option></select></label>`,
-      async f => { await api('lab.save', { LabID: l?.LabID || '', ...f }); toast('Saved'); openTab('labs'); });
+      async f => {
+        await api('lab.save', { LabID: l?.LabID || '', ...f });
+        const me = await api('me'); S.user = me.user;   // refresh: a new lab is added to this admin's labs
+        toast('Saved'); openTab('labs');
+      });
     $('#useLoc').onclick = async e => {
       try {
         await busy(e.target, async () => {
@@ -269,6 +274,7 @@ async function renderLabs() {
 /* ================= ADMINS (Super Admin) ================= */
 const PERM_LABELS = {
   attendance_view: 'View attendance', attendance_edit: 'Correct attendance', staff_manage: 'Manage staff',
+  lab_manage: 'Add / edit labs & location',
   roster: 'Roster', payroll: 'Payroll', inventory: 'Inventory', sales: 'Sales', expenses: 'Expenses'
 };
 
