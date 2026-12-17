@@ -1,4 +1,4 @@
-# Lab Manager: Module 1, Staff Attendance
+# Lab Manager (version 2: new menu and per-person access)
 
 A free web app for laboratory staff attendance.
 - **Google Sheet** stores the data.
@@ -14,6 +14,26 @@ A free web app for laboratory staff attendance.
 - **Super Admin**: manages labs and Lab Admins, decides which labs or individual staff each admin can access, and decides what each admin may do.
 - **Lab Admin**: sees and manages only the staff the Super Admin gave them, and only with the permissions they were given.
 - Every login, check-in and change is recorded in the `AuditLog` sheet.
+
+
+## Menu and access (version 2)
+| Menu | Sub-menu | Feature (who can get it) |
+|---|---|---|
+| Home | Check In / Out | `checkin` (staff ✔, default ON) |
+| Attendance | Roster · Monthly View · Over Time · Reports | see roster ✔ · monthly view ✔ · request OT ✔ · approve OT ✖ · reports ✖ · correct attendance ✖ |
+| Profile | My Attendance Summary · Leave Balance · Payslips · Leave Request · Account | all ✔ (default ON); approve leave ✖ |
+| Payroll | Staff · Pay Setup | ✖ manager only |
+| Admin | Staff · Staff Access · Labs · Lab Admins | ✖ manager only (Lab Admins = Super Admin only) |
+| Sales / Expenses / Inventory | | ✔ can be given to staff (default OFF) |
+
+✔ = can be given to staff, ✖ = only Super Admin can give it, and only to Lab Admins.
+
+**Who decides**
+1. **Super Admin** decides everything. In **Admin → Lab Admins** they tick each admin's features, labs and staff. In **Admin → Staff Access** they can set any staff member's access.
+2. **Lab Admin** with "Set staff access" opens **Admin → Staff Access**, picks a staff member and ticks features, one person at a time. An admin can only give features they have themself.
+3. A menu only appears when the person has at least one feature in it. The server checks every request too.
+
+Screens marked 🚧 are coming in the next updates: Roster, Over Time, Leave, Payslips, Payroll, Sales, Expenses, Inventory.
 
 ## Files
 ```
