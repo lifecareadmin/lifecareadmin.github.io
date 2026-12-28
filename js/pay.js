@@ -167,6 +167,7 @@ async function payRun(month = (S.payMonth || monthNow()), labId = '') {
       ${!d.final ? `<button class="btn primary" id="pCalc">🧮 ${esc(t(d.rows.length ? 'Re-calculate' : 'Calculate'))}</button>` : ''}
       ${!d.final && d.rows.length ? `<button class="btn" id="pFinal">🔒 ${esc(t('Finalize'))}</button>` : ''}
       ${d.final && isSuper() ? `<button class="btn danger" id="pReopen">${esc(t('Open again'))}</button>` : ''}
+      ${d.rows.length ? `<button class="btn" id="pPreview">👁 ${esc(t(d.final ? 'All payslips' : 'Preview all payslips'))}</button>` : ''}
       ${d.rows.length ? `<button class="btn" id="csvBank">⬇ ${esc(t('Bank list'))}</button><button class="btn" id="csvEpf">⬇ ${esc(t('EPF / ETF list'))}</button><button class="btn" id="csvAll">⬇ ${esc(t('Full sheet'))}</button>` : ''}
     </div>
     <p class="muted small">${esc(t('payroll.help'))}</p>
@@ -195,6 +196,7 @@ async function payRun(month = (S.payMonth || monthNow()), labId = '') {
   if ($('#pCalc')) $('#pCalc').onclick = e => act(e.target, 'pay.calculate');
   if ($('#pFinal')) $('#pFinal').onclick = e => act(e.target, 'pay.finalize', t('Finalize {m}? After this, staff can see payslips and the numbers cannot change.', { m: monthName(d.month) }));
   if ($('#pReopen')) $('#pReopen').onclick = e => act(e.target, 'pay.reopen', t('Open this month again? Staff will not see these payslips until you finalize again.'));
+  if ($('#pPreview')) $('#pPreview').onclick = () => printPayslips(d.rows, S.info, d.config);
   if ($('#csvBank')) $('#csvBank').onclick = () => downloadCSV(`bank-${d.month}.csv`, [['Name', 'Bank', 'Account No', 'Net pay'],
     ...d.rows.map(r => [r.Name, r.Bank, r.AccountNo, r.Net.toFixed(2)])]);
   if ($('#csvEpf')) $('#csvEpf').onclick = () => downloadCSV(`epf-etf-${d.month}.csv`, [['Name', 'EPF No', 'Total earnings', 'Employee 8%', 'Employer 12%', 'Total EPF', 'ETF 3%'],
@@ -265,8 +267,8 @@ async function renderPayslips() {
   $('#content').querySelectorAll('[data-slip]').forEach(b => (b.onclick = () => printPayslip(d.slips.find(x => x.PayID === b.dataset.slip), d.info, d.config)));
 }
 
-/** Opens the payslip in a new page and the print window (choose "Save as PDF" to keep it). */
-function printPayslip(r, info, cfg) {
+/** One payslip (HTML part). A DRAFT one gets a "Draft" mark. */
+function payslipBody(r, info, cfg) {
   info = info || {};
   const line = (label, v, neg) => (Number(v) ? `<tr><td>${esc(label)}</td><td class="n">${neg ? '(' : ''}${money(v)}${neg ? ')' : ''}</td></tr>` : '');
   const earn = [line(t('Basic salary'), r.Basic), line(t('Allowance (EPF)'), r.AllowEPF), line(t('Other allowance'), r.AllowOther),
@@ -274,15 +276,7 @@ function printPayslip(r, info, cfg) {
     line(`${t('Bonus / Other')}${r.AdditionsNote ? ' – ' + r.AdditionsNote : ''}`, r.Additions),
     line(`${t('No-pay')} (${r.NoPayDays} ${t('days')})`, r.NoPayAmount, true)].join('');
   const ded = [line(`EPF ${cfg.epfEmp}%`, r.EPF8), line('APIT', r.APIT), line(`${t('Deductions')}${r.DeductionsNote ? ' – ' + r.DeductionsNote : ''}`, r.Deductions)].join('');
-  const html = `<!DOCTYPE html><html lang="${getLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${esc(t('Payslip'))} ${esc(r.Month)} – ${esc(r.Name)}</title><style>
-  body{font:14px/1.5 system-ui,"Noto Sans Sinhala",sans-serif;color:#111;max-width:640px;margin:20px auto;padding:0 16px}
-  .head{display:flex;gap:14px;align-items:center;border-bottom:2px solid #0f766e;padding-bottom:10px}
-  .head img{width:64px;height:64px;object-fit:contain}.head h1{font-size:18px;margin:0}.muted{color:#555;font-size:12px}
-  h2{font-size:16px;margin:16px 0 6px}table{width:100%;border-collapse:collapse}td{padding:5px 4px;border-bottom:1px solid #eee}
-  .n{text-align:right;white-space:nowrap}.tot td{font-weight:700;border-top:2px solid #111}.net{background:#e0f2f1;font-size:17px}
-  .grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-top:10px}.btn{margin:18px 0;padding:10px 18px;font-size:15px}
-  @media print{.btn{display:none}}</style></head><body>
+  return `<section class="slip">${r.Status !== 'FINAL' ? `<div class="draft">${esc(t('DRAFT – not final yet'))}</div>` : ''}
   <div class="head">${info.logo ? `<img src="${esc(info.logo)}" alt="">` : ''}<div><h1>${esc(info.name || APP_NAME)}</h1>
     <div class="muted">${esc([info.address, info.phone].filter(Boolean).join(' · '))}</div></div></div>
   <h2>${esc(t('Payslip'))} – ${esc(monthName(r.Month))}</h2>
@@ -291,9 +285,29 @@ function printPayslip(r, info, cfg) {
   <h2>${esc(t('Earnings'))}</h2><table>${earn}<tr class="tot"><td>${esc(t('Gross'))}</td><td class="n">${money(r.Gross)}</td></tr></table>
   <h2>${esc(t('Deductions'))}</h2><table>${ded || `<tr><td>—</td><td></td></tr>`}<tr class="tot"><td>${esc(t('Total deductions'))}</td><td class="n">${money(r.EPF8 + r.APIT + r.Deductions)}</td></tr></table>
   <table style="margin-top:12px"><tr class="tot net"><td>${esc(t('Net pay'))}</td><td class="n">Rs. ${money(r.Net)}</td></tr></table>
-  <p class="muted">${esc(t('Paid by employer'))}: EPF ${cfg.epfEr}% Rs. ${money(r.EPF12)} · ETF ${cfg.etf}% Rs. ${money(r.ETF3)}${r.Bank ? ` · ${esc(t('Bank'))}: ${esc(r.Bank)} ${esc(r.AccountNo)}` : ''}</p>
-  <button class="btn" onclick="print()">🖨 ${esc(t('Print / Save as PDF'))}</button></body></html>`;
+  <p class="muted">${esc(t('Paid by employer'))}: EPF ${cfg.epfEr}% Rs. ${money(r.EPF12)} · ETF ${cfg.etf}% Rs. ${money(r.ETF3)}${r.Bank ? ` · ${esc(t('Bank'))}: ${esc(r.Bank)} ${esc(r.AccountNo)}` : ''}</p></section>`;
+}
+
+/** Opens payslips in a new page (one per printed page). Choose "Save as PDF" in the print window to keep them. */
+function printPayslips(rows, info, cfg) {
+  const html = `<!DOCTYPE html><html lang="${getLang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${esc(t('Payslip'))} ${esc(rows[0] ? rows[0].Month : '')}${rows.length === 1 ? ' – ' + esc(rows[0].Name) : ''}</title><style>
+  body{font:14px/1.5 system-ui,"Noto Sans Sinhala",sans-serif;color:#111;max-width:640px;margin:20px auto;padding:0 16px}
+  .slip{position:relative;padding-bottom:24px;margin-bottom:28px;border-bottom:2px dashed #ccc;page-break-after:always;break-after:page}
+  .slip:last-of-type{border-bottom:0}
+  .draft{position:absolute;top:128px;right:0;transform:rotate(-8deg);border:3px solid #dc2626;color:#dc2626;font-weight:800;padding:4px 10px;border-radius:8px;opacity:.85}
+  .head{display:flex;gap:14px;align-items:center;border-bottom:2px solid #0f766e;padding-bottom:10px}
+  .head img{width:64px;height:64px;object-fit:contain}.head h1{font-size:18px;margin:0}.muted{color:#555;font-size:12px}
+  h2{font-size:16px;margin:16px 0 6px}table{width:100%;border-collapse:collapse}td{padding:5px 4px;border-bottom:1px solid #eee}
+  .n{text-align:right;white-space:nowrap}.tot td{font-weight:700;border-top:2px solid #111}.net{background:#e0f2f1;font-size:17px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-top:10px}
+  .bar{position:sticky;top:0;background:#fff;padding:10px 0;display:flex;gap:10px;align-items:center;z-index:2}.btn{padding:10px 18px;font-size:15px}
+  @media print{.bar{display:none}.slip{border-bottom:0}}</style></head><body>
+  <div class="bar"><button class="btn" onclick="print()">🖨 ${esc(t('Print / Save as PDF'))}</button>
+    ${rows.length > 1 ? `<span class="muted">${esc(t('{n} payslips', { n: rows.length }))}</span>` : ''}</div>
+  ${rows.map(r => payslipBody(r, info, cfg)).join('')}</body></html>`;
   const w = window.open('', '_blank');
   if (!w) { toast(t('Allow pop-ups to see the payslip.'), 'err'); return; }
   w.document.open(); w.document.write(html); w.document.close();
 }
+function printPayslip(r, info, cfg) { printPayslips([r], info, cfg); }

@@ -1027,10 +1027,25 @@ async function renderLeaveBalance(year = new Date().getFullYear()) {
 function leaveList(list, withActions, manager) {
   if (!list.length) return `<p class="muted">${esc(t('No requests.'))}</p>`;
   return list.map(l => `<div class="req">${leaveChip(l.Status)} ${manager ? `<b>${esc(l.Name)}</b> · ` : ''}<b>${esc(t(LEAVE_NAME[l.Type]))}</b> · ${esc(dnum(l.Days))} ${esc(t('days'))}
-    <br>${esc(rangeText(l))}<br><span class="muted">${esc(l.Reason)}${l.DecidedBy ? ' · ' + esc(l.DecidedBy) : ''}${l.DecisionNote ? ': ' + esc(l.DecisionNote) : ''}</span>
+    <br>${esc(rangeText(l))}${manager && l.balance ? balanceLine(l) : ''}<br><span class="muted">${esc(l.Reason)}${l.DecidedBy ? ' · ' + esc(l.DecidedBy) : ''}${l.DecisionNote ? ': ' + esc(l.DecisionNote) : ''}</span>
     ${withActions && !manager && l.Status === 'PENDING' ? `<div class="row-btns"><button class="btn sm danger" data-lcancel="${esc(l.LeaveID)}">${esc(t('Cancel request'))}</button></div>` : ''}
     ${manager && l.Status === 'PENDING' ? `<div class="row-btns"><button class="btn sm primary" data-lok="${esc(l.LeaveID)}">${esc(t('Approve'))}</button><button class="btn sm danger" data-lno="${esc(l.LeaveID)}">${esc(t('Reject'))}</button></div>` : ''}
     ${manager && l.Status === 'APPROVED' ? `<div class="row-btns"><button class="btn sm danger" data-lrev="${esc(l.LeaveID)}">${esc(t('Cancel this leave'))}</button></div>` : ''}</div>`).join('');
+}
+
+/** Manager view: the person's balance for that year, and what is left after this request. */
+function balanceLine(l) {
+  const b = l.balance.types, x = b[l.Type];
+  const part = tp => b[tp] && (tp !== 'MEDICAL' || b[tp].entitled > 0)
+    ? `${t(LEAVE_NAME[tp])}: <b>${dnum(b[tp].left)}</b>/${dnum(b[tp].entitled)}` : '';
+  let after = '';
+  if (x && x.entitled !== undefined && l.Status === 'PENDING') {
+    const rest = x.entitled - x.used - l.Days;
+    after = ` · <span class="${rest < 0 ? 'neg' : 'pos'}">${esc(t('After approval'))}: <b>${dnum(rest)}</b> ${esc(t('left'))}</span>`;
+  }
+  return `<div class="balbox">📊 ${['ANNUAL', 'CASUAL', 'MEDICAL'].map(part).filter(Boolean).join(' · ')}
+    ${b.NOPAY.used ? ` · ${esc(t('No-pay leave'))}: ${dnum(b.NOPAY.used)}` : ''}${after}
+    <span class="muted small"> (${esc(l.balance.year)} · ${esc(t('Date of joining'))} ${esc(l.balance.joinDate)})</span></div>`;
 }
 
 /** Apply form (staff) or record form (manager, with userList). */
@@ -1105,9 +1120,12 @@ async function leaveApprovals(status = 'PENDING') {
   const go = async (fn, ok) => { try { await fn(); toast(t(ok)); leaveApprovals(status); } catch (e) { toast(e.message, 'err'); } };
   $('#lvBox').querySelectorAll('[data-lok]').forEach(b => (b.onclick = () => {
     const l = list.find(x => x.LeaveID === b.dataset.lok);
-    const days = prompt(t('Number of leave days to approve'), dnum(l.Days));
-    if (days === null) return;
-    go(() => api('leave.decide', { LeaveID: l.LeaveID, approve: true, Days: days }), 'Approved. Roster updated.');
+    openModal(`${t('Approve')} – ${l.Name}`, `
+      <p><b>${esc(t(LEAVE_NAME[l.Type]))}</b> · ${esc(rangeText(l))}</p>
+      ${balanceLine(l)}
+      <label>${esc(t('Number of leave days to approve'))}<input name="Days" type="number" step="0.5" min="0.5" value="${esc(dnum(l.Days))}" required></label>
+      <p class="muted small">${esc(l.Reason)}</p>`,
+      async f => { await api('leave.decide', { LeaveID: l.LeaveID, approve: true, Days: f.Days }); toast(t('Approved. Roster updated.')); leaveApprovals(status); });
   }));
   $('#lvBox').querySelectorAll('[data-lno]').forEach(b => (b.onclick = () => {
     const note = prompt(t('Reason for rejecting (optional)')); if (note === null) return;
