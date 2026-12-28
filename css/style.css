@@ -148,3 +148,23 @@ table.planner th.sticky,table.planner td.sticky{position:sticky;left:0;backgroun
 .logo-edit{display:flex;gap:16px;align-items:center;margin:10px 0}
 .logo-edit>div:last-child{display:flex;flex-direction:column;gap:8px}
 input[type=color]{padding:3px;height:44px}
+
+/* ---- v5: leave, team, presets ---- */
+.leave-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.leave-card{background:var(--bg);border-radius:14px;padding:12px}
+.lc-head{font-weight:700;font-size:.9rem}
+.lc-left b{font-size:1.8rem;color:var(--primary)}
+.bar{height:8px;background:#e2e8f0;border-radius:99px;overflow:hidden;margin:6px 0}
+.bar i{display:block;height:100%;background:var(--primary)}
+.presets{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}
+table.planner td.me{background:#fefce8}
+
+/* ---- v6: OT + payroll ---- */
+.num{text-align:right;font-variant-numeric:tabular-nums}
+table.pay td,table.pay th{font-size:.82rem}
+table.pay tr.total td{font-weight:700;border-top:2px solid var(--text)}
+.row-btns.wrap{flex-wrap:wrap}
+.sug{background:#f0fdfa;border-radius:10px;padding:8px 10px;margin-top:10px}
+label.check{display:flex;align-items:center;gap:8px}
+label.check input{width:auto;margin:0}
+table.apit input{margin:0;padding:6px 8px}

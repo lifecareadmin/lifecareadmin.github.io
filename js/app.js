@@ -100,7 +100,7 @@ async function boot() {
 
 async function loadMe(fromLogin) {
   const me = await api('me');
-  S.user = me.user; S.lab = me.lab; S.perms = me.permissions || []; S.features = me.features || [];
+  S.user = me.user; S.lab = me.lab; S.perms = me.permissions || []; S.features = me.features || []; S.leavePolicy = me.leavePolicy || {};
   if (me.info) { applyBrand(me.info); try { localStorage.setItem('lm_brand', JSON.stringify(me.info)); } catch (e) {} }
   if (S.user.MustChangePin === 'TRUE') return show('pinView');
   try { S.labs = await api('lab.list'); } catch (e) { S.labs = S.lab ? [S.lab] : []; }
@@ -163,19 +163,19 @@ const NAV = [
   { key: 'attendance', label: 'Attendance', icon: '🗓', subs: [
     { key: 'roster', label: 'Roster', need: ['roster_view', 'roster_manage'], render: () => renderRoster() },
     { key: 'monthly', label: 'Monthly View', need: ['att_monthly'], render: () => renderMonthly() },
-    { key: 'ot', label: 'Over Time', need: ['ot_request', 'ot_approve'], render: () => soon('Over Time', 'soon.ot') },
+    { key: 'ot', label: 'Over Time', need: ['ot_request', 'ot_approve'], render: () => renderOT() },
     { key: 'reports', label: 'Reports', need: ['att_reports'], render: () => renderReport() }
   ]},
   { key: 'profile', label: 'Profile', icon: '👤', subs: [
     { key: 'summary', label: 'My Attendance Summary', need: ['my_summary'], render: () => renderSummary() },
-    { key: 'leavebal', label: 'Leave Balance', need: ['leave_balance'], render: () => soon('Leave Balance', 'soon.leavebal') },
-    { key: 'payslips', label: 'Payslips', need: ['payslips'], render: () => soon('Payslips', 'soon.payslips') },
-    { key: 'leavereq', label: 'Leave Request', need: ['leave_request', 'leave_approve'], render: () => soon('Leave Request', 'soon.leavereq') },
+    { key: 'leavebal', label: 'Leave Balance', need: ['leave_balance'], render: () => renderLeaveBalance() },
+    { key: 'payslips', label: 'Payslips', need: ['payslips'], render: () => renderPayslips() },
+    { key: 'leavereq', label: 'Leave Request', need: ['leave_request', 'leave_approve'], render: () => renderLeave() },
     { key: 'account', label: 'Account', need: [], render: () => renderAccount() }
   ]},
   { key: 'payroll', label: 'Payroll', icon: '💰', subs: [
-    { key: 'pstaff', label: 'Staff', need: ['payroll_staff'], render: () => soon('Payroll Staff', 'soon.pstaff') },
-    { key: 'paysetup', label: 'Pay Setup', need: ['pay_setup'], render: () => soon('Pay Setup', 'soon.paysetup') }
+    { key: 'pstaff', label: 'Monthly payroll', need: ['payroll_staff'], render: () => renderPayroll() },
+    { key: 'paysetup', label: 'Pay Setup', need: ['pay_setup'], render: () => renderPaySetup() }
   ]},
   { key: 'admin', label: 'Admin', icon: '⚙', subs: [
     { key: 'labinfo', label: 'Lab Details', superOnly: true, render: () => renderLabInfo() },
@@ -301,13 +301,13 @@ const txtBlocks = list => (list && list.length ? list.map(x => (/^\d/.test(x) ? 
 
 async function renderRoster() {
   const views = [];
-  if (can('roster_view')) views.push(['mine', 'My Duty']);
+  if (can('roster_view')) views.push(['mine', 'My Duty'], ['team', 'Team Roster']);
   if (can('roster_manage')) views.push(['plan', 'Planner'], ['shifts', 'Duty Times'], ['requests', 'Requests']);
   if (!views.some(v => v[0] === S.rv)) S.rv = views[0][0];
   const seg = views.length > 1 ? `<div class="seg">${views.map(([k, l]) => `<button data-rv="${k}" class="${k === S.rv ? 'active' : ''}">${esc(t(l))}</button>`).join('')}</div>` : '';
   $('#content').innerHTML = seg + `<div id="rvBox"><div class="loading">${esc(t('Loading…'))}</div></div>`;
   $('#content').querySelectorAll('[data-rv]').forEach(b => (b.onclick = () => { S.rv = b.dataset.rv; renderRoster(); }));
-  const fn = { mine: rosterMine, plan: rosterPlan, shifts: rosterShifts, requests: rosterRequests }[S.rv];
+  const fn = { mine: rosterMine, team: rosterTeam, plan: rosterPlan, shifts: rosterShifts, requests: rosterRequests }[S.rv];
   try { await fn(); } catch (err) { $('#rvBox').innerHTML = `<div class="card"><p class="msg err">${esc(err.message)}</p></div>`; }
 }
 
@@ -392,6 +392,34 @@ function dutyRequestForm(date, current, shifts) {
         list.map(c => `<option value="${esc(c.UserID)}">${esc(c.Name)} – ${esc(txtBlocks(c.blocks))}</option>`).join('');
     } catch (e) { msg($('#modalMsg'), e.message); }
   });
+}
+
+/* --- staff: team roster (all staff of a branch, no admins, duty times only) --- */
+async function rosterTeam(from = mondayOf(localDate()), labId = '') {
+  const d = await api('roster.team', { from, LabID: labId });
+  const days = Array.from({ length: 7 }, (_, i) => addDays(d.from, i));
+  const color = id => (d.shifts.find(s => s.ShiftID === id) || {}).Color || '#0f766e';
+  const cell = (u, ds) => {
+    const list = d.entries.filter(e => e.UserID === u.UserID && e.Date === ds).sort((a, b) => String(a.Start).localeCompare(String(b.Start)));
+    return `<td class="${ds === d.today ? 'today' : ''} ${u.UserID === S.user.UserID ? 'me' : ''}">${list.length ? list.map(b => b.Type === 'DUTY'
+      ? `<span class="duty" style="--c:${esc(color(b.ShiftID))}">${esc(b.Start)}–${esc(b.End)}</span>` : chip(b.Type)).join('') : '<span class="plus">·</span>'}</td>`;
+  };
+  $('#rvBox').innerHTML = `<div class="card">
+    <div class="toolbar">
+      <button class="btn sm" id="tPrev">◀</button>
+      <label>${esc(t('Week starting'))}<input type="date" id="tFrom" value="${esc(d.from)}"></label>
+      <button class="btn sm" id="tNext">▶</button>
+      <label>${esc(t('Branch / Center'))}<select id="tLab">${d.labs.map(l => `<option value="${esc(l.LabID)}" ${l.LabID === d.LabID ? 'selected' : ''}>${esc(l.Name)}</option>`).join('')}</select></label>
+    </div>
+    <div class="table-wrap"><table class="planner"><thead><tr><th class="sticky">${esc(t('Name'))}</th>
+      ${days.map(ds => `<th class="${ds === d.today ? 'today' : ''}">${esc(fmtDay(ds, { weekday: 'short' }))}<br><span class="muted">${esc(fmtDay(ds, { day: 'numeric', month: 'short' }))}</span></th>`).join('')}</tr></thead>
+      <tbody>${d.users.map(u => `<tr><td class="sticky">${esc(u.Name)}${u.UserID === S.user.UserID ? ` <span class="chip">${esc(t('You'))}</span>` : ''}</td>${days.map(ds => cell(u, ds)).join('')}</tr>`).join('')
+        || `<tr><td colspan="8" class="muted">${esc(t('No staff.'))}</td></tr>`}</tbody></table></div></div>`;
+  const reload = f => rosterTeam(mondayOf(f), $('#tLab').value).catch(e => toast(e.message, 'err'));
+  $('#tFrom').onchange = () => reload($('#tFrom').value);
+  $('#tLab').onchange = () => reload(d.from);
+  $('#tPrev').onclick = () => reload(addDays(d.from, -7));
+  $('#tNext').onclick = () => reload(addDays(d.from, 7));
 }
 
 /* --- manager: planner --- */
@@ -584,7 +612,18 @@ async function renderLabInfo() {
     <div class="row"><label>${esc(t('Telephone'))}<input name="PHONE" type="tel" value="${esc(i.phone)}" maxlength="40"></label>
       <label>${esc(t('Email'))}<input name="EMAIL" type="email" value="${esc(i.email)}" maxlength="80"></label></div>
     <label>${esc(t('Welcome message after login (optional)'))}<input name="WELCOME" value="${esc(i.welcome)}" maxlength="200" placeholder="${esc(t('e.g. Have a great day at work!'))}"></label>
-    <button class="btn primary block">${esc(t('Save'))}</button><p class="msg" id="infoMsg"></p></form>`;
+    <button class="btn primary block">${esc(t('Save'))}</button><p class="msg" id="infoMsg"></p></form>
+  <form class="card" id="policyForm">
+    <h3>${esc(t('Leave rules'))}</h3>
+    <p class="muted small">${esc(t('policy.note'))}</p>
+    <div class="row"><label>${esc(t('Medical leave per year (extra, optional)'))}<input name="LEAVE_MEDICAL" type="number" min="0" max="60" value="${esc(S.leavePolicy.medical ?? 0)}"></label>
+      <label>${esc(t('Maternity leave (working days)'))}<input name="LEAVE_MATERNITY" type="number" min="84" max="200" value="${esc(S.leavePolicy.maternity ?? 84)}"></label></div>
+    <button class="btn primary block">${esc(t('Save'))}</button><p class="msg" id="polMsg"></p></form>`;
+  $('#policyForm').onsubmit = async e => {
+    e.preventDefault();
+    try { S.leavePolicy = await busy(e.target.querySelector('button.block'), () => api('leave.policy', Object.fromEntries(new FormData(e.target).entries()))); msg($('#polMsg'), t('Saved'), 'ok'); }
+    catch (err) { msg($('#polMsg'), err.message); }
+  };
   const prev = () => ($('#logoPrev').innerHTML = logo ? `<img src="${esc(logo)}" alt="">` : '⚗');
   prev();
   $('#logoFile').onchange = async e => {
@@ -643,10 +682,12 @@ async function renderStaff() {
       <label>${esc(t('Phone number (used to log in)'))}<input name="Phone" type="tel" value="${esc(u?.Phone)}" required></label>
       <label>${esc(t('Branch / Center'))}<select name="LabID" required><option value="">${esc(t('Select…'))}</option>
         ${myLabs.map(l => `<option value="${esc(l.LabID)}" ${u?.LabID === l.LabID ? 'selected' : ''}>${esc(l.Name)}</option>`).join('')}</select></label>
+      <label>${esc(t('Date of joining (for leave)'))}<input name="JoinDate" type="date" value="${esc(u?.JoinDate || '')}" max="${localDate()}" ${u ? '' : 'required'}></label>
       <label>${esc(t('Status'))}<select name="Status"><option value="ACTIVE">${esc(t('ACTIVE'))}</option><option value="INACTIVE" ${u?.Status === 'INACTIVE' ? 'selected' : ''}>${esc(t('INACTIVE'))}</option></select></label>
-      ${u ? '' : `<label>${esc(t('Starting PIN (staff must change it)'))}<input name="pin" type="text" inputmode="numeric" required placeholder="4821"></label>`}`,
-    async f => { await api('staff.save', { UserID: u?.UserID || '', ...f }); toast(t('Saved')); refresh(); });
-  $('#addStaff').onclick = () => form(null);
+      ${u ? '' : `<label>${esc(t('Starting PIN (staff must change it)'))}<input name="pin" type="text" inputmode="numeric" required placeholder="4821"></label>`}
+      ${!u && can('access_manage') ? `<fieldset><legend>${esc(t('Access'))}</legend>${presetBar('staff')}${featureChecks(S.features.filter(f => f.staff && can(f.key)), defaultPerms())}</fieldset>` : ''}`,
+    async f => { await api('staff.save', { UserID: u?.UserID || '', ...f }); toast(t('Saved')); refresh(); }, u ? [] : ['Permissions']);
+  $('#addStaff').onclick = () => { form(null); bindFeatureToggles($('#modalBody')); };
   bindRowButtons(list, form);
 }
 
@@ -726,7 +767,22 @@ function featureChecks(features, selected) {
       `<label><input type="checkbox" name="Permissions" value="${esc(f.key)}" data-g="${esc(g)}" ${selected.includes(f.key) ? 'checked' : ''}> ${esc(t(f.label))}</label>`).join('')}</div></div>`).join('')
     || `<p class="muted">${esc(t('No features you can give.'))}</p>`;
 }
+/** Quick access buttons: "Basic staff" = the normal staff features. Then tick more if needed. */
+const PRESETS = {
+  staff: [['basic', 'Basic staff'], ['none', 'Clear all']],
+  admin: [['basic', 'Basic staff'], ['manager', 'Branch manager (all)'], ['none', 'Clear all']]
+};
+function presetBar(kind) {
+  return `<div class="presets"><span class="muted small">${esc(t('Quick set'))}:</span>${PRESETS[kind].map(([k, l]) =>
+    `<button type="button" class="btn sm" data-preset="${k}">${esc(t(l))}</button>`).join('')}</div>`;
+}
 function bindFeatureToggles(root) {
+  root.querySelectorAll('[data-preset]').forEach(b => (b.onclick = () => {
+    const basic = defaultPerms();
+    root.querySelectorAll('input[name=Permissions]').forEach(c => {
+      c.checked = b.dataset.preset === 'manager' ? true : b.dataset.preset === 'basic' ? basic.includes(c.value) : false;
+    });
+  }));
   root.querySelectorAll('[data-all],[data-none]').forEach(b => (b.onclick = () => {
     const g = b.dataset.all || b.dataset.none;
     root.querySelectorAll(`input[data-g="${CSS.escape(g)}"]`).forEach(c => (c.checked = !!b.dataset.all));
@@ -758,7 +814,8 @@ async function renderAdmins() {
       <label>${esc(t('Phone number'))}<input name="Phone" type="tel" value="${esc(u?.Phone)}" required></label>
       <label>${esc(t('Own branch (for their own attendance)'))}<select name="LabID"><option value="">${esc(t('None'))}</option>
         ${S.labs.map(l => `<option value="${esc(l.LabID)}" ${u?.LabID === l.LabID ? 'selected' : ''}>${esc(l.Name)}</option>`).join('')}</select></label>
-      <fieldset><legend>${esc(t('What can this admin use?'))}</legend>${featureChecks(S.features, u ? u.perms : defaultPerms())}</fieldset>
+      <label>${esc(t('Date of joining (for leave)'))}<input name="JoinDate" type="date" value="${esc(u?.JoinDate || '')}" max="${localDate()}"></label>
+      <fieldset><legend>${esc(t('What can this admin use?'))}</legend>${presetBar('admin')}${featureChecks(S.features, u ? u.perms : defaultPerms())}</fieldset>
       <fieldset><legend>${esc(t('Which branches\' staff can they access?'))}</legend>${checks('ManagedLabs', [['ALL', t('All branches')], ...S.labs.map(l => [l.LabID, l.Name])], sel('ManagedLabs'))}</fieldset>
       <fieldset><legend>${esc(t('…and/or these individual staff'))}</legend>${checks('ManagedStaff', staff.map(s => [s.UserID, `${s.Name} (${labName(s.LabID)})`]), sel('ManagedStaff'))}</fieldset>
       <label>${esc(t('Status'))}<select name="Status"><option value="ACTIVE">${esc(t('ACTIVE'))}</option><option value="INACTIVE" ${u?.Status === 'INACTIVE' ? 'selected' : ''}>${esc(t('INACTIVE'))}</option></select></label>
@@ -784,6 +841,7 @@ async function renderAccess(selectedId = '') {
       <label>${esc(t('Staff member'))}<select id="accUser">${staff.map(u =>
         `<option value="${esc(u.UserID)}" ${u.UserID === cur.UserID ? 'selected' : ''}>${esc(u.Name)} · ${esc(labName(u.LabID))}</option>`).join('')}</select></label>
       <form id="accForm">
+        ${presetBar('staff')}
         ${featureChecks(giveable, cur.perms)}
         <button class="btn primary block">${esc(t('Save access for {name}', { name: cur.Name }))}</button>
         <p class="msg" id="accMsg2"></p>
@@ -925,3 +983,156 @@ function closeModal() { $('#modal').hidden = true; $('#modalBody').innerHTML = '
 document.querySelectorAll('[data-close]').forEach(b => (b.onclick = closeModal));
 
 boot();
+
+/* ================= PROFILE > LEAVE BALANCE ================= */
+const LEAVE_TYPES = ['ANNUAL', 'CASUAL', 'MEDICAL', 'MATERNITY', 'NOPAY'];
+const LEAVE_NAME = { ANNUAL: 'Annual leave', CASUAL: 'Casual leave', MEDICAL: 'Medical leave', MATERNITY: 'Maternity leave', NOPAY: 'No-pay leave' };
+const LEAVE_STATUS = { PENDING: 'Waiting for approval', APPROVED: 'Approved', REJECTED: 'Rejected', CANCELLED: 'Cancelled' };
+const leaveChip = s => `<span class="chip ${s === 'PENDING' ? 'LATE' : s === 'APPROVED' ? 'PRESENT' : 'ABSENT'}">${esc(t(LEAVE_STATUS[s] || s))}</span>`;
+const dnum = n => (Math.round(Number(n || 0) * 2) / 2).toString();
+const rangeText = l => (l.From === l.To ? fmtDay(l.From) : `${fmtDay(l.From)} – ${fmtDay(l.To)}`) + (l.Half ? ` (${t(l.Half === 'AM' ? 'Morning half' : 'Afternoon half')})` : '');
+
+function ruleText(b) {
+  const jm = Number(b.joinDate.slice(5, 7));
+  if (b.rule === 'first_year') return t('rule.first', { date: b.joinDate });
+  if (b.rule === 'second_year') return t('rule.second', { date: b.joinDate, days: jm <= 3 ? 14 : jm <= 6 ? 10 : jm <= 9 ? 7 : 4 });
+  if (b.rule === 'before_join') return t('rule.before');
+  return t('rule.full');
+}
+
+async function renderLeaveBalance(year = new Date().getFullYear()) {
+  const d = await api('leave.mine', { year });
+  const b = d.balance;
+  const cards = ['ANNUAL', 'CASUAL', 'MEDICAL'].filter(tp => tp !== 'MEDICAL' || b.types.MEDICAL.entitled > 0).map(tp => {
+    const x = b.types[tp], pct = x.entitled ? Math.min(100, (x.used / x.entitled) * 100) : 0;
+    return `<div class="leave-card"><div class="lc-head">${esc(t(LEAVE_NAME[tp]))}</div>
+      <div class="lc-left"><b>${dnum(x.left)}</b> <span class="muted">/ ${dnum(x.entitled)} ${esc(t('days left'))}</span></div>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="muted small">${esc(t('Used'))} ${dnum(x.used)}${x.pending ? ` · ${esc(t('Waiting'))} ${dnum(x.pending)}` : ''}</div></div>`;
+  }).join('');
+  $('#content').innerHTML = `
+    <div class="card">
+      <div class="toolbar"><h3 style="flex:1">${esc(t('Leave Balance'))}</h3>
+        <label>${esc(t('Year'))}<select id="lbYear">${[year - 1, year, year + 1].map(y => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></label></div>
+      <div class="leave-cards">${cards}</div>
+      <p class="muted small">📅 ${esc(t('Date of joining'))}: <b>${esc(fmtDay(b.joinDate, { day: 'numeric', month: 'long' }))} ${esc(b.joinDate.slice(0, 4))}</b><br>${esc(ruleText(b))}</p>
+      <p class="muted small">${esc(t('Maternity leave'))}: ${esc(String(b.types.MATERNITY.perBirth))} ${esc(t('working days per birth'))} · ${esc(t('No-pay leave'))}: ${esc(t('with approval'))}</p>
+      ${can('leave_request') ? `<button class="btn primary block" id="goApply">+ ${esc(t('Apply for leave'))}</button>` : ''}
+    </div>
+    <div class="card"><h3>${esc(t('Leave taken'))} ${year}</h3>${leaveList(d.requests.filter(r => r.From.slice(0, 4) === String(year)), false)}</div>`;
+  $('#lbYear').onchange = e => renderLeaveBalance(Number(e.target.value)).catch(err => toast(err.message, 'err'));
+  if ($('#goApply')) $('#goApply').onclick = () => leaveForm(d, () => renderLeaveBalance(year));
+}
+
+function leaveList(list, withActions, manager) {
+  if (!list.length) return `<p class="muted">${esc(t('No requests.'))}</p>`;
+  return list.map(l => `<div class="req">${leaveChip(l.Status)} ${manager ? `<b>${esc(l.Name)}</b> · ` : ''}<b>${esc(t(LEAVE_NAME[l.Type]))}</b> · ${esc(dnum(l.Days))} ${esc(t('days'))}
+    <br>${esc(rangeText(l))}<br><span class="muted">${esc(l.Reason)}${l.DecidedBy ? ' · ' + esc(l.DecidedBy) : ''}${l.DecisionNote ? ': ' + esc(l.DecisionNote) : ''}</span>
+    ${withActions && !manager && l.Status === 'PENDING' ? `<div class="row-btns"><button class="btn sm danger" data-lcancel="${esc(l.LeaveID)}">${esc(t('Cancel request'))}</button></div>` : ''}
+    ${manager && l.Status === 'PENDING' ? `<div class="row-btns"><button class="btn sm primary" data-lok="${esc(l.LeaveID)}">${esc(t('Approve'))}</button><button class="btn sm danger" data-lno="${esc(l.LeaveID)}">${esc(t('Reject'))}</button></div>` : ''}
+    ${manager && l.Status === 'APPROVED' ? `<div class="row-btns"><button class="btn sm danger" data-lrev="${esc(l.LeaveID)}">${esc(t('Cancel this leave'))}</button></div>` : ''}</div>`).join('');
+}
+
+/** Apply form (staff) or record form (manager, with userList). */
+function leaveForm(d, done, userList) {
+  const bal = d && d.balance ? d.balance.types : null;
+  const types = LEAVE_TYPES.filter(tp => tp !== 'MEDICAL' || !bal || bal.MEDICAL.entitled > 0);
+  const opt = tp => {
+    const x = bal && bal[tp];
+    const extra = x && x.entitled !== undefined ? ` (${dnum(Math.max(0, x.entitled - x.used - x.pending))} ${t('left')})` : '';
+    return `<option value="${tp}">${esc(t(LEAVE_NAME[tp]) + extra)}</option>`;
+  };
+  openModal(t(userList ? 'Record leave' : 'Apply for leave'), `
+    ${userList ? `<label>${esc(t('Staff member'))}<select name="UserID" required>${userList.map(u => `<option value="${esc(u.UserID)}">${esc(u.Name)}</option>`).join('')}</select></label>` : ''}
+    <label>${esc(t('Leave type'))}<select name="Type" id="lvType">${types.map(opt).join('')}</select></label>
+    <div class="row"><label>${esc(t('From'))}<input type="date" name="From" id="lvFrom" required value="${localDate()}"></label>
+      <label>${esc(t('To'))}<input type="date" name="To" id="lvTo" required value="${localDate()}"></label></div>
+    <label id="lvHalfBox">${esc(t('Half day?'))}<select name="Half"><option value="">${esc(t('Full day'))}</option>
+      <option value="AM">${esc(t('Morning half'))}</option><option value="PM">${esc(t('Afternoon half'))}</option></select></label>
+    ${userList ? `<label>${esc(t('Days (leave empty to count automatically)'))}<input name="Days" type="number" step="0.5" min="0.5"></label>` : ''}
+    <label>${esc(t('Reason'))}<input name="Reason" maxlength="200" ${userList ? '' : 'required'}></label>
+    <p class="muted small">${esc(t('Days marked OFF on your roster are not counted.'))}</p>`,
+    async f => {
+      await api(userList ? 'leave.record' : 'leave.request', f);
+      toast(t(userList ? 'Saved' : 'Request sent for approval')); done();
+    });
+  const sync = () => {
+    if ($('#lvTo').value < $('#lvFrom').value) $('#lvTo').value = $('#lvFrom').value;
+    $('#lvHalfBox').hidden = $('#lvFrom').value !== $('#lvTo').value || $('#lvType').value === 'MATERNITY';
+  };
+  ['#lvFrom', '#lvTo', '#lvType'].forEach(s => ($(s).onchange = sync)); sync();
+}
+
+/* ================= PROFILE > LEAVE REQUEST ================= */
+async function renderLeave() {
+  const views = [];
+  if (can('leave_request')) views.push(['mine', 'My leave']);
+  if (can('leave_approve')) views.push(['approve', 'Approvals'], ['balances', 'Staff balances']);
+  if (!views.some(v => v[0] === S.lv)) S.lv = views[0][0];
+  const seg = views.length > 1 ? `<div class="seg">${views.map(([k, l]) => `<button data-lv="${k}" class="${k === S.lv ? 'active' : ''}">${esc(t(l))}</button>`).join('')}</div>` : '';
+  $('#content').innerHTML = seg + `<div id="lvBox"><div class="loading">${esc(t('Loading…'))}</div></div>`;
+  $('#content').querySelectorAll('[data-lv]').forEach(b => (b.onclick = () => { S.lv = b.dataset.lv; renderLeave(); }));
+  try { await { mine: leaveMine, approve: leaveApprovals, balances: leaveBalances }[S.lv](); }
+  catch (err) { $('#lvBox').innerHTML = `<div class="card"><p class="msg err">${esc(err.message)}</p></div>`; }
+}
+
+async function leaveMine() {
+  const d = await api('leave.mine');
+  const x = d.balance.types;
+  $('#lvBox').innerHTML = `<div class="card">
+      <div class="stats">
+        <div class="stat">${esc(t('Annual leave'))}<b>${dnum(x.ANNUAL.left)}</b></div>
+        <div class="stat">${esc(t('Casual leave'))}<b>${dnum(x.CASUAL.left)}</b></div>
+        ${x.MEDICAL.entitled > 0 ? `<div class="stat">${esc(t('Medical leave'))}<b>${dnum(x.MEDICAL.left)}</b></div>` : ''}
+      </div>
+      <button class="btn primary block" id="lvApply">+ ${esc(t('Apply for leave'))}</button></div>
+    <div class="card"><h3>${esc(t('My requests'))}</h3>${leaveList(d.requests, true)}</div>`;
+  $('#lvApply').onclick = () => leaveForm(d, leaveMine);
+  $('#lvBox').querySelectorAll('[data-lcancel]').forEach(b => (b.onclick = async () => {
+    try { await api('leave.cancel', { LeaveID: b.dataset.lcancel }); toast(t('Request cancelled')); leaveMine(); } catch (e) { toast(e.message, 'err'); }
+  }));
+}
+
+async function leaveApprovals(status = 'PENDING') {
+  const [list, staff] = await Promise.all([api('leave.list', { status }), api('user.list', { role: 'STAFF' })]);
+  $('#lvBox').innerHTML = `<div class="card">
+    <div class="toolbar"><h3 style="flex:1">${esc(t('Leave requests'))}</h3>
+      <label>${esc(t('Show'))}<select id="lvFilter">${['PENDING', 'APPROVED', 'ALL'].map(s => `<option value="${s}" ${s === status ? 'selected' : ''}>${esc(t(s === 'ALL' ? 'All' : s === 'PENDING' ? 'Pending' : 'Approved'))}</option>`).join('')}</select></label>
+      <button class="btn sm" id="lvRecord">+ ${esc(t('Record leave'))}</button></div>
+    ${leaveList(list, true, true)}</div>`;
+  $('#lvFilter').onchange = e => leaveApprovals(e.target.value).catch(err => toast(err.message, 'err'));
+  $('#lvRecord').onclick = () => leaveForm(null, () => leaveApprovals(status), staff);
+  const go = async (fn, ok) => { try { await fn(); toast(t(ok)); leaveApprovals(status); } catch (e) { toast(e.message, 'err'); } };
+  $('#lvBox').querySelectorAll('[data-lok]').forEach(b => (b.onclick = () => {
+    const l = list.find(x => x.LeaveID === b.dataset.lok);
+    const days = prompt(t('Number of leave days to approve'), dnum(l.Days));
+    if (days === null) return;
+    go(() => api('leave.decide', { LeaveID: l.LeaveID, approve: true, Days: days }), 'Approved. Roster updated.');
+  }));
+  $('#lvBox').querySelectorAll('[data-lno]').forEach(b => (b.onclick = () => {
+    const note = prompt(t('Reason for rejecting (optional)')); if (note === null) return;
+    go(() => api('leave.decide', { LeaveID: b.dataset.lno, approve: false, note }), 'Rejected');
+  }));
+  $('#lvBox').querySelectorAll('[data-lrev]').forEach(b => (b.onclick = () => {
+    if (!confirm(t('Cancel this approved leave? The days go back to the balance.'))) return;
+    go(() => api('leave.revoke', { LeaveID: b.dataset.lrev }), 'Leave cancelled');
+  }));
+}
+
+async function leaveBalances(year = new Date().getFullYear(), labId = '') {
+  const d = await api('leave.balances', { year, LabID: labId });
+  const med = d.rows.some(r => r.balance.types.MEDICAL.entitled > 0);
+  const cell = x => `<td><b>${dnum(x.left)}</b><span class="muted"> / ${dnum(x.entitled)}</span>${x.pending ? `<br><span class="muted small">${esc(t('Waiting'))} ${dnum(x.pending)}</span>` : ''}</td>`;
+  $('#lvBox').innerHTML = `<div class="card">
+    <div class="toolbar">
+      <label>${esc(t('Year'))}<select id="bYear">${[year - 1, year, year + 1].map(y => `<option ${y === year ? 'selected' : ''}>${y}</option>`).join('')}</select></label>
+      <label>${esc(t('Branch / Center'))}<select id="bLab"><option value="">${esc(t('All my branches'))}</option>
+        ${S.labs.map(l => `<option value="${esc(l.LabID)}" ${l.LabID === labId ? 'selected' : ''}>${esc(l.Name)}</option>`).join('')}</select></label></div>
+    <p class="muted small">${esc(t('Days left / entitled'))}</p>
+    <div class="table-wrap"><table><thead><tr><th>${esc(t('Name'))}</th><th>${esc(t('Date of joining'))}</th><th>${esc(t('Annual leave'))}</th><th>${esc(t('Casual leave'))}</th>${med ? `<th>${esc(t('Medical leave'))}</th>` : ''}<th>${esc(t('No-pay leave'))}</th></tr></thead><tbody>
+      ${d.rows.map(r => `<tr><td>${esc(r.Name)}<br><span class="muted">${esc(labName(r.LabID))}</span></td><td>${esc(r.balance.joinDate)}</td>
+        ${cell(r.balance.types.ANNUAL)}${cell(r.balance.types.CASUAL)}${med ? cell(r.balance.types.MEDICAL) : ''}<td>${dnum(r.balance.types.NOPAY.used)}</td></tr>`).join('')
+        || `<tr><td colspan="6" class="muted">${esc(t('No staff.'))}</td></tr>`}</tbody></table></div></div>`;
+  const reload = () => leaveBalances(Number($('#bYear').value), $('#bLab').value).catch(e => toast(e.message, 'err'));
+  $('#bYear').onchange = reload; $('#bLab').onchange = reload;
+}
