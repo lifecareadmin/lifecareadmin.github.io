@@ -1,36 +1,42 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="si">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0f766e">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Lab Manager</title>
-  <link rel="stylesheet" href="css/style.css?v=3">
+  <link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 
-  <!-- LOGIN -->
-  <section id="loginView" class="center-screen" hidden>
+  <!-- LOGIN: shows the laboratory logo + name -->
+  <section id="loginView" class="center-screen login-bg" hidden>
     <form id="loginForm" class="card auth-card">
-      <div class="brand"><span class="logo">⚗</span><h1 id="appTitle">Lab Manager</h1></div>
-      <p class="muted">Staff login</p>
-      <label>Phone number<input name="phone" type="tel" inputmode="tel" autocomplete="username" required></label>
-      <label>PIN<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" required></label>
-      <button class="btn primary block" type="submit">Log in</button>
+      <div class="lang-row"><button type="button" class="btn sm" data-lang-btn></button></div>
+      <div class="login-brand">
+        <div class="logo big" data-brand-logo>⚗</div>
+        <h1 data-brand-name>Lab Manager</h1>
+        <p class="muted" data-i18n="Staff login">Staff login</p>
+      </div>
+      <label><span data-i18n="Phone number">Phone number</span><input name="phone" type="tel" inputmode="tel" autocomplete="username" required></label>
+      <label><span data-i18n="PIN">PIN</span><input name="pin" type="password" inputmode="numeric" autocomplete="current-password" required></label>
+      <button class="btn primary block" type="submit" data-i18n="Log in">Log in</button>
       <p id="loginMsg" class="msg"></p>
+      <p id="loginContact" class="muted small center"></p>
     </form>
   </section>
 
   <!-- FORCED PIN CHANGE -->
-  <section id="pinView" class="center-screen" hidden>
+  <section id="pinView" class="center-screen login-bg" hidden>
     <form id="pinForm" class="card auth-card">
-      <h2>Set your own PIN</h2>
-      <p class="muted">For security, change the PIN you were given.</p>
-      <label>Current PIN<input name="oldPin" type="password" inputmode="numeric" required></label>
-      <label>New PIN (digits)<input name="newPin" type="password" inputmode="numeric" required></label>
-      <label>Repeat new PIN<input name="newPin2" type="password" inputmode="numeric" required></label>
-      <button class="btn primary block" type="submit">Save PIN</button>
+      <div class="lang-row"><button type="button" class="btn sm" data-lang-btn></button></div>
+      <h2 data-i18n="Set your own PIN">Set your own PIN</h2>
+      <p class="muted" data-i18n="For security, change the PIN you were given.">For security, change the PIN you were given.</p>
+      <label><span data-i18n="Current PIN">Current PIN</span><input name="oldPin" type="password" inputmode="numeric" required></label>
+      <label><span data-i18n="New PIN (digits)">New PIN (digits)</span><input name="newPin" type="password" inputmode="numeric" required></label>
+      <label><span data-i18n="Repeat new PIN">Repeat new PIN</span><input name="newPin2" type="password" inputmode="numeric" required></label>
+      <button class="btn primary block" type="submit" data-i18n="Save PIN">Save PIN</button>
       <p id="pinMsg" class="msg"></p>
     </form>
   </section>
@@ -38,13 +44,16 @@
   <!-- MAIN APP -->
   <section id="appView" hidden>
     <header class="topbar">
-      <div class="brand small"><span class="logo">⚗</span><strong id="topTitle">Lab Manager</strong></div>
-      <div class="who"><span id="whoName"></span><span id="whoRole" class="chip"></span></div>
+      <div class="brand small"><span class="logo" data-brand-logo>⚗</span><strong data-brand-name>Lab Manager</strong></div>
+      <div class="who"><button type="button" class="btn sm" data-lang-btn></button><span id="whoName" class="hide-sm"></span><span id="whoRole" class="chip"></span></div>
     </header>
     <nav id="tabs" class="tabs"></nav>
     <nav id="subtabs" class="subtabs" hidden></nav>
     <main id="content" class="content"></main>
   </section>
+
+  <!-- WELCOME after login -->
+  <div id="welcome" class="welcome" hidden></div>
 
   <!-- MODAL -->
   <div id="modal" class="modal" hidden>
@@ -53,16 +62,17 @@
       <div id="modalBody"></div>
       <p id="modalMsg" class="msg"></p>
       <div class="modal-foot">
-        <button type="button" class="btn" data-close>Cancel</button>
-        <button type="submit" class="btn primary" id="modalSave">Save</button>
+        <button type="button" class="btn" data-close data-i18n="Cancel">Cancel</button>
+        <button type="submit" class="btn primary" id="modalSave" data-i18n="Save">Save</button>
       </div>
     </form>
   </div>
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/config.js?v=3"></script>
-  <script src="js/api.js?v=3"></script>
-  <script src="js/app.js?v=3"></script>
+  <script src="js/config.js?v=4"></script>
+  <script src="js/i18n.js?v=4"></script>
+  <script src="js/api.js?v=4"></script>
+  <script src="js/app.js?v=4"></script>
 </body>
 </html>
