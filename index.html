@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f766e">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <title>Lab Manager</title>
-  <link rel="stylesheet" href="css/style.css?v=4">
+  <link rel="stylesheet" href="css/style.css?v=5">
 </head>
 <body>
 
@@ -70,9 +70,23 @@
 
   <div id="toast" class="toast" hidden></div>
 
-  <script src="js/config.js?v=4"></script>
-  <script src="js/i18n.js?v=4"></script>
-  <script src="js/api.js?v=4"></script>
-  <script src="js/app.js?v=4"></script>
+  <!-- If something breaks while loading, show a Reload button instead of a blank page -->
+  <script>
+    window.addEventListener('error', function (e) {
+      if (String(e.message || '').indexOf('Old cached page') !== -1) return;
+      setTimeout(function () {
+        var visible = ['loginView', 'pinView', 'appView'].some(function (id) { var el = document.getElementById(id); return el && !el.hidden; });
+        if (visible) return;
+        document.body.insertAdjacentHTML('beforeend', '<div style="padding:30px;font:16px system-ui;text-align:center">' +
+          '<p>Could not load the app. / ඇප් එක පූරණය කළ නොහැක.</p>' +
+          '<button onclick="location.replace(location.pathname+\'?v=\'+Date.now())" style="padding:12px 24px;font-size:16px">Reload / නැවත පූරණය</button></div>');
+      }, 1500);
+    });
+  </script>
+
+  <script src="js/config.js?v=5"></script>
+  <script src="js/i18n.js?v=5"></script>
+  <script src="js/api.js?v=5"></script>
+  <script src="js/app.js?v=5"></script>
 </body>
 </html>
