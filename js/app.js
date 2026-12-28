@@ -1,6 +1,21 @@
 // STEP 12 — The app screens (all text goes through t() for Sinhala / English)
 // Menu: Home · Attendance · Profile · Payroll · Admin · Sales · Expenses · Inventory
 
+// SELF-FIX: a phone that still has an OLD index.html in its cache does not load i18n.js.
+// Then reload once with a fresh address so the phone gets the new index.html.
+(function selfHeal() {
+  if (typeof t === 'function') { try { sessionStorage.removeItem('lm_heal'); } catch (e) {} return; }
+  let tried = false;
+  try { tried = !!sessionStorage.getItem('lm_heal'); sessionStorage.setItem('lm_heal', '1'); } catch (e) {}
+  if (!tried) { location.replace(location.pathname + '?v=' + Date.now()); }
+  else {
+    document.body.innerHTML = '<div style="padding:30px;font:16px system-ui;text-align:center">' +
+      '<p>App updated. Please reload.<br>ඇප් එක යාවත්කාලීන විය. කරුණාකර නැවත පූරණය කරන්න.</p>' +
+      '<button onclick="location.replace(location.pathname+\'?v=\'+Date.now())" style="padding:12px 24px;font-size:16px">Reload / නැවත පූරණය</button></div>';
+  }
+  throw new Error('Old cached page, reloading');
+})();
+
 const S = { user: null, lab: null, perms: [], features: [], labs: [], info: {}, group: '', sub: '', clockTimer: null, rv: '' };
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
